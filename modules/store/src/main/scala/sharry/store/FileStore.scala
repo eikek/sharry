@@ -5,8 +5,8 @@ import javax.sql.DataSource
 import cats.data.OptionT
 import cats.effect.*
 import cats.implicits.*
-import fs2.Chunk
 import fs2.io.file.Files
+import fs2.{Chunk, Stream}
 
 import sharry.common.*
 import sharry.store.doobie.AttributeStore
@@ -73,17 +73,24 @@ object FileStore {
     def findBinary(id: Ident, range: ByteRange): OptionT[F, Binary[F]] =
       bs.findBinary(BinaryId(id.id), range)
 
+    // The length computed from the database can be wrong (H2 counts characters
+    // instead of bytes), so count the bytes actually stored here.
     def insert(data: Binary[F], hint: Hint, created: Timestamp): F[RFileMeta] =
-      data
-        .through(bs.insert)
-        .evalMap { id =>
-          computeAttributes.submit(id, hint) *>
-            computeAttributes
-              .computeSync(id, hint, AttributeName.excludeSha256)
-              .flatTap(insertMeta)
-        }
-        .compile
-        .lastOrError
+      Ref.of[F, Long](0L).flatMap { counter =>
+        data.chunks
+          .evalTap(c => counter.update(_ + c.size))
+          .flatMap(Stream.chunk)
+          .through(bs.insert)
+          .evalMap { id =>
+            computeAttributes.submit(id, hint) *>
+              computeAttributes
+                .computeSync(id, hint, AttributeName.excludeSha256)
+                .flatMap(meta => counter.get.map(n => meta.copy(length = ByteSize(n))))
+                .flatTap(insertMeta)
+          }
+          .compile
+          .lastOrError
+      }
 
     def insertMeta(meta: RFileMeta): F[Unit] =
       attrStore.saveMeta(meta)
