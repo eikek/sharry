@@ -67,15 +67,43 @@ object CodeFlow {
 
     OptionT(c.run(req).use {
       case Status.Successful(r) =>
-        val u1 = r.as[UrlForm].map(_.getFirst("access_token"))
-        val u2 =
-          r.as[Json].map(_.asObject.flatMap(_.apply("access_token")).flatMap(_.asString))
-        u1.recoverWith(_ => u2).flatTap(at => logger.info(s"Got token: $at"))
+        // The body must be read only once: depending on how the response
+        // arrives on the wire, the client hands out a body stream that
+        // cannot be consumed a second time.
+        bodyText(r)
+          .map(parseAccessToken)
+          .flatTap(at => logger.info(s"Got token: ${at.map(_ => "***")}"))
       case r =>
-        logger
-          .error(s"Error obtaining access token '${r.status.code}' / ${r.as[String]}")
+        bodyText(r)
+          .flatMap(err =>
+            logger.error(s"Error obtaining access token '${r.status.code}' / $err")
+          )
           .map(_ => None)
     })
+  }
+
+  /** Reads the body as plain text. `r.as[String]` must not be used here: with
+    * `CirceEntityCodec` in scope it resolves to the JSON decoder and fails for bodies
+    * that are not a JSON string.
+    */
+  private def bodyText[F[_]: Async](r: Response[F]): F[String] =
+    r.bodyText.compile.string
+
+  /** Extracts the `access_token` from a token endpoint response, which is either a JSON
+    * object (RFC 6749) or form-urlencoded (e.g. GitHub).
+    */
+  private[oauth] def parseAccessToken(body: String): Option[String] = {
+    def fromJson = io.circe.parser
+      .parse(body)
+      .toOption
+      .flatMap(_.asObject)
+      .flatMap(_.apply("access_token"))
+      .flatMap(_.asString)
+    def fromForm = UrlForm
+      .decodeString(Charset.`UTF-8`)(body)
+      .toOption
+      .flatMap(_.getFirst("access_token"))
+    fromJson.orElse(fromForm)
   }
 
   private def tokenToUser[F[_]: Async](
@@ -99,7 +127,7 @@ object CodeFlow {
           .map(decode(cfg))
           .flatTap(uid => logger.info(s"Got user id: $uid"))
       case r =>
-        r.as[String]
+        bodyText(r)
           .flatMap(err =>
             logger.error(s"Cannot obtain user info: ${r.status.code} / $err")
           )
