@@ -11,13 +11,15 @@ Sharry allows to share files with others in a simple way. It is a
 self-hosted web application. The basic concept is: upload files and get
 a url back that can then be shared.
 
+![screenshot-1](https://raw.githubusercontent.com/eikek/sharry/master/modules/microsite/docs/screenshots/Selection_226.png)
+
 <a href="https://xkcd.com/949/">
   <img height="400" align="right" style="float:right" src="https://imgs.xkcd.com/comics/file_transfer.png">
 </a>
 
 ## How it works
 
-### Authenticated users → others
+### Send files out (authenticated users → others)
 
 Authenticated users can upload their files on a web site together with
 an optional password and a time period. The time period defines how long
@@ -26,7 +28,7 @@ can be shared, e.g. via email.
 
 The download page is hard to guess, but open to everyone.
 
-### Others → Authenticated users
+### Receive files in (others → authenticated users)
 
 Each registered user can maintain alias pages. An alias page is behind
 a “hard-to-guess” URL (just like the download page) and allows
@@ -55,7 +57,7 @@ Please see the [documentation site](https://eikek.github.io/sharry).
 
 ## Screenshots
 
-![screenshot-1](https://raw.githubusercontent.com/eikek/sharry/master/modules/microsite/docs/screenshots/Selection_226.png)
+
 ![screenshot-2](https://raw.githubusercontent.com/eikek/sharry/master/modules/microsite/docs/screenshots/Selection_230.png)
 ![screenshot-3](https://raw.githubusercontent.com/eikek/sharry/master/modules/microsite/docs/screenshots/Selection_235.png)
 
